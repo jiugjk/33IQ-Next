@@ -93,11 +93,13 @@ fun QuestionCard(
                 StatItem(
                     icon = Icons.Default.ThumbUp,
                     count = question.upvoteCount,
+                    approximate = question.upvotesApproximate,
                     contentDescription = stringResource(R.string.feed_upvote_count_content_description),
                 )
                 StatItem(
                     icon = Icons.Default.ChatBubbleOutline,
                     count = question.commentCount,
+                    approximate = question.commentsApproximate,
                     contentDescription = stringResource(R.string.feed_comment_count_content_description),
                 )
             }
@@ -109,6 +111,7 @@ fun QuestionCard(
 private fun StatItem(
     icon: ImageVector,
     count: Int,
+    approximate: Boolean,
     contentDescription: String,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimen.spaceS)) {
@@ -119,7 +122,7 @@ private fun StatItem(
             modifier = Modifier.size(StatIconSize),
         )
         Text(
-            text = count.toString(),
+            text = if (approximate) "$count+" else count.toString(),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

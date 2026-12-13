@@ -61,13 +61,13 @@ The capture was a **structure-only** analysis package (request/response shapes a
 
 ## Known limitations
 
-Only the parts that are not fully verified or not available are listed. Everything else (browsing, detail, choice-question answers, hints, word-bank questions) has been tested against live responses.
+On December 13, 2026, public read-only requests were used to verify mobile and desktop lists, the first two pages of category and latest feeds, details and guest responses. Sanitized response fixtures are included for offline replay. This round did not use a real account, submit answers or buy hints or explanations. Account-dependent flows retain their existing implementation and unit tests.
 
 | Capability | Status | Notes |
 |---|---|---|
 | Login failure detection | ⚠️ Not fully verified | No failed login was ever captured, so error strings are guesses; an unconfirmable login shows as *not verified*, never as success |
-| Search | ⚠️ May break | HTML scraping only; the site returns a login wall / anti-bot page to repeated automated requests; not retested on a fresh session |
-| Pagination | ⚠️ Not fully verified | Uses the list's own next links, falling back to legacy page numbers; stops on empty/duplicate-only pages. Live re-verification is blocked by the site's security challenge |
+| Search | ⚠️ Authenticated results pending verification | Public requests received a login wall. The UI offers login and resumes the original query or page after success. State handling is tested, authenticated results have not been retested |
+| Pagination | ✅ Public samples verified | The first two mobile, desktop, latest and category pages were inspected and replayed offline, including advertised next links, duplicate questions and invalid links |
 | Daily check-in | ⚠️ Not fully verified | Capture only asserted HTTP 200; success strings unknown, so a non-error reply counts as done, at most once per Asia/Shanghai day |
 | Open-ended answers | ⚠️ Not fully verified | All captured submissions were choice questions |
 | Answered markers | ⚠️ Local only | No server history source; answers from the web/other devices show as **unknown**, not unanswered |
@@ -185,7 +185,29 @@ git clone https://github.com/jiugjk/33IQ-Next.git
 # Open in Android Studio: File -> Open -> select the cloned directory
 ```
 
-No API key or config is required to browse — the app talks straight to `https://www.33iq.com`. Logging in uses your real 33IQ credentials, sent directly to 33iq.com's own server (see the in-app disclaimer on the login screen).
+The default build connects to `https://www.33iq.com`. Browsing requires no API key. Login credentials are sent to the service configured at build time, whose address is displayed on the login screen.
+
+### Configuring the service address
+
+Routes are centralized in `IqApiEndpoints` under `library/network`. The default base URL is `https://www.33iq.com`. To build against a service that keeps the existing routes and request format, override the base URL at build time.
+
+```bash
+./gradlew :app:assembleDebug -PiqApiBaseUrl=https://api.example.com/v2
+```
+
+You can also set the `IQ_API_BASE_URL` environment variable. The base URL must use HTTPS. It may include a path prefix, but cannot contain credentials, a query or a fragment. Cookies, session preferences, answer history and bookmarks are isolated by the full service address, including the host, port and path prefix. The default site preserves its existing storage names. This setting changes the address only. The client still uses its existing routes, fields, GBK encoding and response formats. A service with a different protocol or schema needs a matching data-source adapter based on its API documentation. Login credentials are sent to the configured address, so only use a custom host you trust.
+
+### Adaptation and verification
+
+This update follows observed public responses for mobile and desktop cards, latest-feed sorting, GBK category paths, discussion counters and abbreviated statistics. No separate replacement API domain was established from the available evidence, so the default address remains the currently readable official site. Custom address configuration supports services using the same protocol. A new protocol requires its own adapter.
+
+Run the following checks, debug and release unit tests, and both builds. Sanitized fixtures are included and require no capture directory configuration.
+
+```bash
+./gradlew spotlessCheck detektCheck test lintDebug :app:assembleDebug :app:assembleRelease
+```
+
+Response fixtures and their description live in `feature/feed/src/test/resources/protocol`. Device UI verification remains incomplete because hardware acceleration is unavailable on this machine and software emulator startup crashed.
 
 ## Building and signing
 

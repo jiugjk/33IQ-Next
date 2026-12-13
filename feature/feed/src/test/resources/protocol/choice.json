@@ -1,0 +1,41 @@
+[
+  {
+    "q_id": "598468",
+    "right_ratio": "31",
+    "praise": "7",
+    "ischoose": "1",
+    "qc_id": "598468",
+    "qc_q_id": "598468",
+    "qc_context": "<p>样本题目正文</p>",
+    "qc_title": "",
+    "qc_choose_a": "朱标",
+    "qc_choose_b": "杨勇",
+    "qc_choose_c": "扶苏",
+    "qc_choose_d": "刘据",
+    "qc_choose_e": "",
+    "qc_choose_f": "",
+    "qc_choose_g": "",
+    "qc_choose_h": "",
+    "isPraise": "0",
+    "answerStrNum": "1",
+    "o_praise": "7",
+    "o_taolun": "0",
+    "o_commentnum": "25",
+    "o_collectnum": "1",
+    "tag_micro": [
+      "知识百科",
+      "文史知识"
+    ],
+    "topicTag": [
+      {
+        "gtt_name": "父亲"
+      },
+      {
+        "gtt_name": "太子"
+      },
+      {
+        "gtt_name": "理念"
+      }
+    ]
+  }
+]

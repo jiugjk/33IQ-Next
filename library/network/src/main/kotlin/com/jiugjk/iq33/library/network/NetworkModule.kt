@@ -14,10 +14,11 @@ import java.util.concurrent.TimeUnit
 val networkModule =
     module {
         single {
-            androidContext().getSharedPreferences("iq_network_prefs", Context.MODE_PRIVATE)
+            androidContext().getSharedPreferences(get<IqApiEndpoints>().preferencesName, Context.MODE_PRIVATE)
         }
 
-        singleOf(::PersistentCookieJar)
+        single { IqApiEndpoints(BuildConfig.IQ_API_BASE_URL) }
+        single { PersistentCookieJar(preferences = get(), endpoints = get()) }
 
         single {
             // BASIC logs method/URL only. Never raise this to BODY: login form fields would leak.
@@ -50,15 +51,19 @@ val networkModule =
         // the provider - on the call, not on the build - is what keeps Koin out of that cycle.
         single {
             val scope = this
-            IqHtmlClient(get()) { scope.get<SessionManager>() }
+            IqHtmlClient(
+                okHttpClient = get(),
+                sessionRecovery = { scope.get<SessionManager>() },
+                endpoints = get(),
+            )
         }
 
         // Clock is a defaulted constructor argument, not a Koin binding - singleOf would look for one.
-        single { SessionManager(preferences = get(), cookieJar = get(), htmlClient = get()) }
+        single { SessionManager(preferences = get(), cookieJar = get(), htmlClient = get(), endpoints = get()) }
         singleOf(::KnowledgeChangeLog)
 
         // Clock is a defaulted constructor argument, not a Koin binding - singleOf would look for one.
-        single { DailyCheckIn(htmlClient = get(), preferences = get()) }
+        single { DailyCheckIn(htmlClient = get(), preferences = get(), endpoints = get()) }
     }
 
 private object UserAgentInterceptor : Interceptor {

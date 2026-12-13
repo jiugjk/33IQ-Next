@@ -121,7 +121,7 @@ private fun FeedListBody(
             when (val currentUiState = uiState) {
                 is FeedListUiState.Loading -> SkeletonList()
                 // The category is kept on failure, so a retry reloads the category the user was
-                // actually browsing rather than starting over from "全部".
+                // actually browsing rather than starting over from "最新".
                 is FeedListUiState.Error ->
                     ErrorState(
                         title = stringResource(R.string.feed_load_failed_title),

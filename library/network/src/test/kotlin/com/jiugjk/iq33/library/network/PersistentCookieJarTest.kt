@@ -96,6 +96,51 @@ class PersistentCookieJarTest {
         PersistentCookieJar(preferences).hasCredential() shouldBeEqualTo true
     }
 
+    @Test
+    fun `legacy official-site cookies migrate into the host scoped store`() {
+        preferences.edit().putString("persisted_cookies", cookie(name = "remember", value = "token").toString()).apply()
+
+        val restored = PersistentCookieJar(preferences)
+
+        restored.hasCredential() shouldBeEqualTo true
+        preferences.getString("persisted_cookies_www.33iq.com_443", null).isNullOrBlank() shouldBeEqualTo false
+    }
+
+    @Test
+    fun `cookie storage is isolated by configured service host`() {
+        sut.saveFromResponse(REQUEST_URL, listOf(cookie(name = "remember", value = "token")))
+
+        val alternate =
+            PersistentCookieJar(
+                preferences = preferences,
+                endpoints = IqApiEndpoints("https://api.example.com"),
+            )
+
+        alternate.hasCredential() shouldBeEqualTo false
+        alternate.loadForRequest("https://api.example.com/".toHttpUrl()).shouldBeEmpty()
+    }
+
+    @Test
+    fun `services on different ports and prefixes cannot share a remembered session`() {
+        val endpoints = IqApiEndpoints("https://api.example.com:8443/v2")
+        val jar = PersistentCookieJar(preferences, endpoints)
+        val request = "${endpoints.baseUrl}/index/login".toHttpUrl()
+        val token =
+            Cookie
+                .Builder()
+                .name("remember")
+                .value("token")
+                .hostOnlyDomain(endpoints.host)
+                .path("/")
+                .expiresAt(FAR_FUTURE)
+                .build()
+        jar.saveFromResponse(request, listOf(token))
+        PersistentCookieJar(preferences, endpoints).loadForRequest(request).map { it.value } shouldBeEqualTo listOf("token")
+        jar.loadForRequest("https://api.example.com/v2/index/login".toHttpUrl()).shouldBeEmpty()
+        PersistentCookieJar(preferences, IqApiEndpoints("https://api.example.com:8443/v3")).hasCredential() shouldBeEqualTo false
+        PersistentCookieJar(preferences, IqApiEndpoints("https://api.example.com:9443/v2")).hasCredential() shouldBeEqualTo false
+    }
+
     private fun sessionCookie(
         name: String,
         value: String,

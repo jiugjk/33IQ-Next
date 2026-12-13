@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
@@ -32,7 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jiugjk.iq33.feature.auth.R
 import com.jiugjk.iq33.feature.base.common.res.Dimen
+import com.jiugjk.iq33.library.network.IqApiEndpoints
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,6 +46,7 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit = {},
 ) {
     val viewModel: LoginViewModel = koinViewModel()
+    val endpoints: IqApiEndpoints = koinInject()
     val uiState by viewModel.uiStateFlow.collectAsStateWithLifecycle()
     val currentOnLoginSuccess by rememberUpdatedState(onLoginSuccess)
 
@@ -61,12 +66,20 @@ fun LoginScreen(
             },
         )
 
-        LoginForm(
-            uiState = uiState,
-            onAccountChange = viewModel::onAccountChange,
-            onPasswordChange = viewModel::onPasswordChange,
-            onLoginClick = viewModel::login,
-        )
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Text(
+                text = stringResource(R.string.login_disclaimer, endpoints.baseUrl),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = Dimen.spaceL).padding(top = Dimen.spaceL),
+            )
+            LoginForm(
+                uiState = uiState,
+                onAccountChange = viewModel::onAccountChange,
+                onPasswordChange = viewModel::onPasswordChange,
+                onLoginClick = viewModel::login,
+            )
+        }
     }
 }
 
@@ -84,13 +97,6 @@ private fun LoginForm(
                 .fillMaxWidth()
                 .padding(Dimen.spaceL),
     ) {
-        Text(
-            text = stringResource(R.string.login_disclaimer),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = Dimen.spaceL),
-        )
-
         OutlinedTextField(
             value = uiState.account,
             onValueChange = onAccountChange,

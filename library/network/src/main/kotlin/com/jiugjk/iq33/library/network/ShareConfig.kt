@@ -1,6 +1,6 @@
 package com.jiugjk.iq33.library.network
 
-import androidx.core.net.toUri
+import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
  * The one place a shareable 33IQ link is built.
@@ -9,7 +9,7 @@ import androidx.core.net.toUri
  * constants rather than being spelled out at each share entry point: a value that appears in more
  * than one string literal is a value that eventually disagrees with itself.
  *
- * It sits next to [IqConstants.questionPageUrl] - the plain page URL it builds on - so "which URL
+ * It sits next to [IqApiEndpoints.questionPageUrl] - the plain page URL it builds on - so "which URL
  * does a question have" and "what do we append when sharing it" stay one decision in one file.
  */
 object ShareConfig {
@@ -25,17 +25,18 @@ object ShareConfig {
     /**
      * The public question link to hand out, with this client's tracking parameters attached.
      *
-     * Built through `Uri.Builder` rather than string concatenation so the parameters are encoded and
-     * separated correctly no matter what [IqConstants.questionPageUrl] returns - including if it
-     * ever grows a query string of its own.
+     * Set each parameter once, preserving any unrelated query values.
      */
     fun questionShareUrl(questionId: Long): String =
-        IqConstants
-            .questionPageUrl(questionId)
-            .toUri()
-            .buildUpon()
-            .appendQueryParameter(RRU_ID_PARAM, RRU_ID)
-            .appendQueryParameter(SOURCE_PARAM, SOURCE)
+        questionShareUrl(IqApiEndpoints(BuildConfig.IQ_API_BASE_URL).questionPageUrl(questionId))
+
+    /** Adds the common tracking parameters to a public question page from the active API config. */
+    fun questionShareUrl(questionPageUrl: String): String =
+        questionPageUrl
+            .toHttpUrl()
+            .newBuilder()
+            .setQueryParameter(RRU_ID_PARAM, RRU_ID)
+            .setQueryParameter(SOURCE_PARAM, SOURCE)
             .build()
             .toString()
 }

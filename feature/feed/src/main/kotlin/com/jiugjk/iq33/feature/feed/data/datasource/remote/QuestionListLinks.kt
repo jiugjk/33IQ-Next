@@ -1,6 +1,6 @@
 package com.jiugjk.iq33.feature.feed.data.datasource.remote
 
-import com.jiugjk.iq33.library.network.IqConstants
+import com.jiugjk.iq33.library.network.IqApiEndpoints
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.jsoup.nodes.Document
@@ -9,23 +9,28 @@ import org.jsoup.nodes.Document
 internal object QuestionListLinks {
     private val NEXT_LABELS = setOf("下一页", "下一页 »", "下页", "next", ">", ">>", "›", "»")
     private val DETAIL_PATH = Regex("/question/\\d+\\.html")
-    private const val HTTPS_PORT = 443
     private const val APP_PARAM = "p"
 
     /**
      * The URL actually requested for a list page: [url] plus the app's `p` flag, without which 33IQ
-     * answers with its captcha wall (see IqConstants.QUESTION_LIST_APP_P_PARAM). The flag is a
+     * answers with its captcha wall (see IqApiEndpoints.QUESTION_LIST_APP_P_PARAM). The flag is a
      * transport detail only - cursors handed out by this object never carry it.
      */
-    fun withAppParam(url: String): String =
+    fun withAppParam(
+        url: String,
+        appParamValue: String = IqApiEndpoints.QUESTION_LIST_APP_P_PARAM,
+    ): String =
         url
             .toHttpUrlOrNull()
             ?.newBuilder()
-            ?.setQueryParameter(APP_PARAM, IqConstants.QUESTION_LIST_APP_P_PARAM)
+            ?.setQueryParameter(APP_PARAM, appParamValue)
             ?.build()
             ?.toString() ?: url
 
-    fun nextPage(document: Document): String? {
+    fun nextPage(
+        document: Document,
+        baseUrl: String = IqApiEndpoints.DEFAULT_BASE_URL,
+    ): String? {
         val current = currentListUrl(document) ?: return null
         val candidates = document.select("a[rel=next], link[rel=next], .pagination a[href], .pager a[href], .page a[href]")
         val explicit =
@@ -54,7 +59,7 @@ internal object QuestionListLinks {
                     ?.build()
                     ?.toString()
             }.firstOrNull { url ->
-                isSafeListUrl(url) && url !=
+                isSafeListUrl(url, baseUrl) && url !=
                     current
                         .newBuilder()
                         .fragment(null)
@@ -70,9 +75,12 @@ internal object QuestionListLinks {
      * duplicate-only replies.
      */
     @Suppress("ReturnCount") // Fail closed at each URL/page-number validation boundary.
-    fun legacyNextPage(document: Document): String? {
+    fun legacyNextPage(
+        document: Document,
+        baseUrl: String = IqApiEndpoints.DEFAULT_BASE_URL,
+    ): String? {
         val current = currentListUrl(document) ?: return null
-        if (!isSafeListUrl(current.toString()) || current.queryParameterNames.any { it != "page" }) return null
+        if (!isSafeListUrl(current.toString(), baseUrl) || current.queryParameterNames.any { it != "page" }) return null
         val values = current.queryParameterValues("page")
         val page = if (values.isEmpty()) 1 else values.singleOrNull()?.toIntOrNull() ?: return null
         if (page < 1 || page == Int.MAX_VALUE) return null
@@ -94,11 +102,23 @@ internal object QuestionListLinks {
             ?.removeAllQueryParameters(APP_PARAM)
             ?.build()
 
-    fun isSafeListUrl(value: String): Boolean {
+    fun isSafeListUrl(
+        value: String,
+        baseUrl: String = IqApiEndpoints.DEFAULT_BASE_URL,
+    ): Boolean {
         val url = value.toHttpUrlOrNull() ?: return false
-        return url.scheme == "https" && url.host == IqConstants.BASE_URL.toHttpUrlOrNull()?.host &&
-            url.port == HTTPS_PORT && url.username.isEmpty() && url.password.isEmpty() &&
-            (url.encodedPath.startsWith("/question/") || url.encodedPath.startsWith("/tag/")) &&
-            !DETAIL_PATH.matches(url.encodedPath)
+        val expectedOrigin = baseUrl.toHttpUrlOrNull() ?: return false
+        val basePath = expectedOrigin.encodedPath.trimEnd('/')
+        val pathWithinBase =
+            when {
+                basePath.isEmpty() -> url.encodedPath
+                url.encodedPath == basePath -> "/"
+                url.encodedPath.startsWith("$basePath/") -> url.encodedPath.removePrefix(basePath)
+                else -> ""
+            }
+        return url.scheme == "https" && url.host == expectedOrigin.host &&
+            url.port == expectedOrigin.port && url.username.isEmpty() && url.password.isEmpty() &&
+            (pathWithinBase.startsWith("/question/") || pathWithinBase.startsWith("/tag/")) &&
+            !DETAIL_PATH.matches(pathWithinBase)
     }
 }

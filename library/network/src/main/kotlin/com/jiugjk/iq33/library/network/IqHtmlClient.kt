@@ -58,9 +58,10 @@ fun interface SessionRecovery {
  */
 class IqHtmlClient(
     private val okHttpClient: OkHttpClient,
+    private val endpoints: IqApiEndpoints = IqApiEndpoints.DEFAULT,
     private val sessionRecovery: () -> SessionRecovery? = { null },
 ) {
-    private val webActionClient by lazy {
+    private val actionClient by lazy {
         okHttpClient
             .newBuilder()
             .retryOnConnectionFailure(false)
@@ -98,15 +99,15 @@ class IqHtmlClient(
         url: String,
         params: Map<String, String>,
     ): String {
-        val encodedBody = params.entries.joinToString("&") { (key, value) -> "$key=${encodeGbk(value)}" }
+        val encodedBody = params.entries.joinToString("&") { (key, value) -> "${encodeGbk(key)}=${encodeGbk(value)}" }
         val request =
             Request
                 .Builder()
                 .url(url)
-                .post(encodedBody.toRequestBody(FORM_MEDIA_TYPE))
+                .post(encodedBody.toRequestBody(FORM_MEDIA_TYPE).oneShot())
                 .build()
 
-        return execute(request) { response ->
+        return execute(request, actionClient) { response ->
             val text = decodeGbk(response.body.bytes())
 
             if (isLoginWallText(text)) throw IqLoginRequiredException()
@@ -121,27 +122,16 @@ class IqHtmlClient(
         params: Map<String, String>,
     ): String {
         val form = FormBody.Builder().apply { params.forEach { (name, value) -> add(name, value) } }.build()
-        // A payment must not be replayed by OkHttp's connection or HTTP follow-up machinery.
-        val body =
-            object : RequestBody() {
-                override fun contentType() = form.contentType()
-
-                override fun contentLength() = form.contentLength()
-
-                override fun writeTo(sink: BufferedSink) = form.writeTo(sink)
-
-                override fun isOneShot() = true
-            }
         val request =
             Request
                 .Builder()
                 .url(url)
                 .header("X-Requested-With", "XMLHttpRequest")
-                .header("Origin", IqConstants.BASE_URL)
-                .header("Referer", "${IqConstants.BASE_URL}/")
-                .post(body)
+                .header("Origin", endpoints.originUrl)
+                .header("Referer", "${endpoints.originUrl}/")
+                .post(form.oneShot())
                 .build()
-        return execute(request, webActionClient) { response ->
+        return execute(request, actionClient) { response ->
             val text = decodeGbk(response.body.bytes())
             if (isLoginWallText(text)) throw IqLoginRequiredException()
             text
@@ -285,6 +275,20 @@ class IqHtmlClient(
 }
 
 /** 33IQ serves and expects GBK for its server-rendered pages and app-protocol forms. */
-private fun decodeGbk(bytes: ByteArray): String = String(bytes, charset(IqConstants.PAGE_CHARSET))
+private fun decodeGbk(bytes: ByteArray): String = String(bytes, charset(IqApiEndpoints.PAGE_CHARSET))
 
-private fun encodeGbk(value: String): String = URLEncoder.encode(value, IqConstants.PAGE_CHARSET)
+private fun encodeGbk(value: String): String = URLEncoder.encode(value, IqApiEndpoints.PAGE_CHARSET)
+
+/** Prevent a form from being submitted twice by HTTP redirects, authentication or recovery. */
+private fun RequestBody.oneShot(): RequestBody {
+    val original = this
+    return object : RequestBody() {
+        override fun contentType() = original.contentType()
+
+        override fun contentLength() = original.contentLength()
+
+        override fun writeTo(sink: BufferedSink) = original.writeTo(sink)
+
+        override fun isOneShot() = true
+    }
+}
