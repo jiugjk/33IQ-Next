@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.jiugjk.iq33.feature.base.domain.result.Result
 import com.jiugjk.iq33.feature.base.presentation.viewmodel.BaseViewModel
 import com.jiugjk.iq33.feature.feed.domain.usecase.SearchQuestionsUseCase
+import com.jiugjk.iq33.library.network.IqLoginRequiredException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -42,6 +43,14 @@ internal class SearchViewModel(
             }
     }
 
+    fun onLoginSuccess() {
+        val state = uiStateFlow.value
+        when {
+            state.loadMoreError == SearchError.LOGIN_REQUIRED -> onLoadMoreRetry()
+            (state.results as? SearchResults.Error)?.reason == SearchError.LOGIN_REQUIRED -> onRetry()
+        }
+    }
+
     fun onEndReached() {
         val state = uiStateFlow.value
 
@@ -70,7 +79,7 @@ internal class SearchViewModel(
 
         when (val result = searchQuestionsUseCase(query, PAGE_FIRST)) {
             is Result.Success -> sendAction(SearchAction.SearchSuccess(query, result.value))
-            is Result.Failure -> sendAction(SearchAction.SearchFailure(query))
+            is Result.Failure -> sendAction(SearchAction.SearchFailure(query, result.searchError()))
         }
     }
 
@@ -86,10 +95,13 @@ internal class SearchViewModel(
             viewModelScope.launch {
                 when (val result = searchQuestionsUseCase(query, nextPage)) {
                     is Result.Success -> sendAction(SearchAction.LoadMoreSuccess(query, nextPage, result.value))
-                    is Result.Failure -> sendAction(SearchAction.LoadMoreFailure(query))
+                    is Result.Failure -> sendAction(SearchAction.LoadMoreFailure(query, result.searchError()))
                 }
             }
     }
+
+    private fun Result.Failure.searchError(): SearchError =
+        if (throwable is IqLoginRequiredException) SearchError.LOGIN_REQUIRED else SearchError.REQUEST_FAILED
 
     private companion object {
         const val PAGE_FIRST = 1

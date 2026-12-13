@@ -20,7 +20,7 @@ internal sealed interface SearchAction : BaseAction<SearchUiState> {
                 page = if (query.isBlank()) 1 else state.page,
                 isLoadingMore = false,
                 canLoadMore = false,
-                loadMoreFailed = false,
+                loadMoreError = null,
             )
     }
 
@@ -34,7 +34,7 @@ internal sealed interface SearchAction : BaseAction<SearchUiState> {
                     page = 1,
                     isLoadingMore = false,
                     canLoadMore = false,
-                    loadMoreFailed = false,
+                    loadMoreError = null,
                 )
             }
     }
@@ -50,17 +50,18 @@ internal sealed interface SearchAction : BaseAction<SearchUiState> {
                     page = 1,
                     isLoadingMore = false,
                     canLoadMore = questions.isNotEmpty(),
-                    loadMoreFailed = false,
+                    loadMoreError = null,
                 )
             }
     }
 
     class SearchFailure(
         private val query: String,
+        private val reason: SearchError,
     ) : SearchAction {
         override fun reduce(state: SearchUiState) =
             state.forQuery(query) {
-                copy(results = SearchResults.Error, isLoadingMore = false, canLoadMore = false, loadMoreFailed = false)
+                copy(results = SearchResults.Error(reason), isLoadingMore = false, canLoadMore = false, loadMoreError = null)
             }
     }
 
@@ -69,7 +70,7 @@ internal sealed interface SearchAction : BaseAction<SearchUiState> {
     ) : SearchAction {
         override fun reduce(state: SearchUiState) =
             state.forQuery(query) {
-                if (results is SearchResults.Content) copy(isLoadingMore = true, loadMoreFailed = false) else this
+                if (results is SearchResults.Content) copy(isLoadingMore = true, loadMoreError = null) else this
             }
     }
 
@@ -90,7 +91,7 @@ internal sealed interface SearchAction : BaseAction<SearchUiState> {
                 results = SearchResults.Content(merged),
                 page = page,
                 isLoadingMore = false,
-                loadMoreFailed = false,
+                loadMoreError = null,
                 canLoadMore = hasNew,
             )
         }
@@ -98,10 +99,11 @@ internal sealed interface SearchAction : BaseAction<SearchUiState> {
 
     class LoadMoreFailure(
         private val query: String,
+        private val reason: SearchError,
     ) : SearchAction {
         override fun reduce(state: SearchUiState) =
             state.forQuery(query) {
-                copy(isLoadingMore = false, loadMoreFailed = true)
+                copy(isLoadingMore = false, loadMoreError = reason)
             }
     }
 }

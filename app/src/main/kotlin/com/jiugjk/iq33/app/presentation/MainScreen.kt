@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -90,6 +91,7 @@ fun MainScreen(modifier: Modifier = Modifier) {
  * Expressive motion API internal, so it cannot be read here yet. See Iq33Theme.
  */
 private const val SLIDE_FRACTION = 4
+private const val SEARCH_LOGIN_SUCCESS = "search_login_success"
 private const val TRANSITION_MILLIS = 300
 
 private fun slideInForward(): EnterTransition =
@@ -128,9 +130,11 @@ private fun NavController.buildAppNavGraph(): NavGraph =
                 onBackClick = { popBackStack() },
             )
         }
-        composable<NavigationRoute.Search> {
+        composable<NavigationRoute.Search> { entry ->
             SearchScreen(
                 onBackClick = { popBackStack() },
+                onNavigateToLogin = { navigate(NavigationRoute.Login) },
+                consumeLoginSuccess = { entry.savedStateHandle.remove<Boolean>(SEARCH_LOGIN_SUCCESS) == true },
                 onNavigateToQuestionDetail = { questionId ->
                     navigate(NavigationRoute.QuestionDetail(questionId))
                 },
@@ -156,7 +160,7 @@ private fun NavController.buildAppNavGraph(): NavGraph =
         composable<NavigationRoute.Login> {
             LoginScreen(
                 onBackClick = { popBackStack() },
-                onLoginSuccess = { popBackStack() },
+                onLoginSuccess = { finishLogin() },
             )
         }
         composable<NavigationRoute.AboutLibraries> {
@@ -165,6 +169,14 @@ private fun NavController.buildAppNavGraph(): NavGraph =
             )
         }
     }
+
+private fun NavController.finishLogin() {
+    previousBackStackEntry
+        ?.takeIf { it.destination.hasRoute<NavigationRoute.Search>() }
+        ?.savedStateHandle
+        ?.set(SEARCH_LOGIN_SUCCESS, true)
+    popBackStack()
+}
 
 private fun destinationLoggingListener() =
     NavController.OnDestinationChangedListener { _: NavController, destination: NavDestination, arguments: Bundle? ->

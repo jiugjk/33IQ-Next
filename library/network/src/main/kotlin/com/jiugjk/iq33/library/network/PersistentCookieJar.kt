@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class PersistentCookieJar(
     private val preferences: SharedPreferences,
+    private val endpoints: IqApiEndpoints = IqApiEndpoints.DEFAULT,
 ) : CookieJar {
     private val lock = Any()
     private val epoch = AtomicInteger(0)
@@ -49,7 +50,7 @@ class PersistentCookieJar(
         url: HttpUrl,
         cookies: List<Cookie>,
     ) {
-        if (cookies.isEmpty()) return
+        if (cookies.isEmpty() || !endpoints.hasOrigin(url)) return
 
         val requestEpoch = CookieEpochInterceptor.epochForCurrentCall()
 
@@ -69,6 +70,7 @@ class PersistentCookieJar(
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
+        if (!endpoints.hasOrigin(url)) return emptyList()
         val now = System.currentTimeMillis()
 
         return synchronized(lock) {
@@ -109,7 +111,10 @@ class PersistentCookieJar(
     fun clear() {
         synchronized(lock) {
             cookies.clear()
-            preferences.edit { remove(PREF_KEY_COOKIES) }
+            preferences.edit {
+                remove(endpoints.cookieStorageKey)
+                if (endpoints.isDefaultService) remove(LEGACY_PREF_KEY_COOKIES)
+            }
         }
     }
 
@@ -117,18 +122,17 @@ class PersistentCookieJar(
     private fun persist() {
         val serialized = cookies.values.joinToString(separator = COOKIE_SEPARATOR) { it.toString() }
 
-        preferences.edit { putString(PREF_KEY_COOKIES, serialized) }
+        preferences.edit {
+            putString(endpoints.cookieStorageKey, serialized)
+            if (endpoints.isDefaultService) remove(LEGACY_PREF_KEY_COOKIES)
+        }
     }
 
     // Must be called while holding lock.
     private fun restore() {
-        val serialized = preferences.getString(PREF_KEY_COOKIES, null) ?: return
-        val url =
-            HttpUrl
-                .Builder()
-                .scheme("https")
-                .host(HOST)
-                .build()
+        val legacy = if (endpoints.isDefaultService) preferences.getString(LEGACY_PREF_KEY_COOKIES, null) else null
+        val serialized = preferences.getString(endpoints.cookieStorageKey, legacy) ?: return
+        val url = endpoints.base
         val now = System.currentTimeMillis()
 
         serialized
@@ -152,8 +156,7 @@ class PersistentCookieJar(
     )
 
     private companion object {
-        const val HOST = "www.33iq.com"
-        const val PREF_KEY_COOKIES = "persisted_cookies"
+        const val LEGACY_PREF_KEY_COOKIES = "persisted_cookies"
         const val COOKIE_SEPARATOR = "\n"
     }
 }

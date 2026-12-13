@@ -72,9 +72,8 @@ internal fun parseHtmlContent(
                         textBuilder.append('\n')
                     }
                     node is Element && node.normalName() == "img" -> {
-                        val url = node.absUrl("src").ifBlank { node.attr("src") }
-                        if (url.isNotBlank()) {
-                            val fullSize = fullSizeImageUrl(url)
+                        val source = node.attr("data-original").ifBlank { node.attr("data-src") }.ifBlank { node.attr("src") }
+                        resolveImageUrl(source, baseUrl)?.let { fullSize ->
                             flushText()
                             imageUrls += fullSize
                             blocks += QuestionContentBlock.Image(fullSize)
@@ -105,6 +104,16 @@ internal fun parseHtmlContent(
     val galleryUrls = imageUrls.distinct()
 
     return ParsedHtmlContent(plainText = plainText, blocks = blocks, galleryUrls = galleryUrls)
+}
+
+/** Resolve both embedded images and the detail response's separate pic field against the site. */
+internal fun resolveImageUrl(
+    source: String,
+    baseUrl: String,
+): String? {
+    if (source.isBlank()) return null
+    val url = baseUrl.toHttpUrlOrNull()?.resolve(source) ?: source.toHttpUrlOrNull() ?: return null
+    return url.takeIf { it.username.isEmpty() && it.password.isEmpty() }?.let { fullSizeImageUrl(it.toString()) }
 }
 
 /**

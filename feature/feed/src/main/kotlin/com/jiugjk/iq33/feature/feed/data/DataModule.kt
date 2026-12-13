@@ -21,6 +21,7 @@ import com.jiugjk.iq33.feature.feed.domain.repository.AnswerRevealRepository
 import com.jiugjk.iq33.feature.feed.domain.repository.AnswerRepository
 import com.jiugjk.iq33.feature.feed.domain.repository.QuestionProgressRepository
 import com.jiugjk.iq33.feature.feed.domain.repository.QuestionRepository
+import com.jiugjk.iq33.library.network.IqApiEndpoints
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import org.koin.core.module.dsl.bind
@@ -41,7 +42,7 @@ internal val dataModule =
 
         single {
             Room
-                .databaseBuilder(get(), AnswerRecordDatabase::class.java, "AnswerRecords.db")
+                .databaseBuilder(get(), AnswerRecordDatabase::class.java, get<IqApiEndpoints>().answerDatabaseName)
                 // Every version step has a real migration, so there is deliberately no destructive
                 // fallback: this table *is* the answer history, and dropping it is never the right
                 // answer to a schema the app itself shipped.
@@ -69,17 +70,25 @@ internal val dataModule =
                 htmlParser = get(),
                 jsonParser = get(),
                 parsingDispatcher = get(parsingDispatcherQualifier),
+                endpoints = get(),
             )
         }
         singleOf(::QuestionHtmlParser)
-        singleOf(::QuestionJsonParser)
+        single { QuestionJsonParser(endpoints = get()) }
         singleOf(::AnswerRepositoryImpl) { bind<AnswerRepository>() }
         singleOf(::AnswerRevealRepositoryImpl) { bind<AnswerRevealRepository>() }
-        single { AnswerRevealRemoteDataSource(htmlClient = get(), parsingDispatcher = get(parsingDispatcherQualifier)) }
+        single {
+            AnswerRevealRemoteDataSource(
+                htmlClient = get(),
+                parsingDispatcher = get(parsingDispatcherQualifier),
+                endpoints = get(),
+            )
+        }
         single {
             AnswerRemoteDataSource(
                 htmlClient = get(),
                 parsingDispatcher = get(parsingDispatcherQualifier),
+                endpoints = get(),
             )
         }
     }

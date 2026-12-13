@@ -1,0 +1,41 @@
+[
+  {
+    "q_id": "800",
+    "right_ratio": "61",
+    "praise": "3k+",
+    "ischoose": "1",
+    "qc_id": "802",
+    "qc_q_id": "800",
+    "qc_context": "<p>样本题目正文</p>",
+    "qc_title": "",
+    "qc_choose_a": "1",
+    "qc_choose_b": "50",
+    "qc_choose_c": "99",
+    "qc_choose_d": "100",
+    "qc_choose_e": "",
+    "qc_choose_f": "",
+    "qc_choose_g": "",
+    "qc_choose_h": "",
+    "isPraise": "0",
+    "answerStrNum": "1",
+    "o_praise": "3751",
+    "o_taolun": "146",
+    "o_commentnum": "103409",
+    "o_collectnum": "1667",
+    "tag_micro": [
+      "逻辑思维",
+      "逻辑推理"
+    ],
+    "topicTag": [
+      {
+        "gtt_name": "村子"
+      },
+      {
+        "gtt_name": "村民"
+      },
+      {
+        "gtt_name": "女人"
+      }
+    ]
+  }
+]

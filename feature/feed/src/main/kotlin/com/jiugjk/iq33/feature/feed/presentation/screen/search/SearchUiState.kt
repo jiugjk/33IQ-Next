@@ -19,7 +19,7 @@ internal data class SearchUiState(
     val page: Int = 1,
     val isLoadingMore: Boolean = false,
     val canLoadMore: Boolean = false,
-    val loadMoreFailed: Boolean = false,
+    val loadMoreError: SearchError? = null,
 ) : BaseState {
     /** The results currently listed, if any - paging only ever appends to those. */
     private val listedQuestions: List<QuestionSummary>
@@ -27,7 +27,7 @@ internal data class SearchUiState(
 
     /** No page request is in flight, and none is sitting unretried. */
     private val isPagingIdle: Boolean
-        get() = !isLoadingMore && !loadMoreFailed
+        get() = !isLoadingMore && loadMoreError == null
 
     /**
      * A further page may be started right now.
@@ -40,8 +40,10 @@ internal data class SearchUiState(
 
     /** The failed page can be asked for again, without discarding what is already listed. */
     val canRetryLoadMore: Boolean
-        get() = loadMoreFailed && !isLoadingMore && results is SearchResults.Content
+        get() = loadMoreError != null && !isLoadingMore && results is SearchResults.Content
 }
+
+internal enum class SearchError { LOGIN_REQUIRED, REQUEST_FAILED }
 
 @Immutable
 internal sealed interface SearchResults {
@@ -52,7 +54,9 @@ internal sealed interface SearchResults {
     data object Loading : SearchResults
 
     @Immutable
-    data object Error : SearchResults
+    data class Error(
+        val reason: SearchError,
+    ) : SearchResults
 
     @Immutable
     data object Empty : SearchResults

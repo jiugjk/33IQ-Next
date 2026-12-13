@@ -55,6 +55,7 @@ class DailyCheckIn(
     private val htmlClient: IqHtmlClient,
     private val preferences: SharedPreferences,
     private val clock: Clock = Clock.system(SHANGHAI),
+    private val endpoints: IqApiEndpoints = IqApiEndpoints.DEFAULT,
 ) {
     private val mutex = Mutex()
 
@@ -65,8 +66,8 @@ class DailyCheckIn(
             if (preferences.getString(PREF_LAST_DATE, null) == today) {
                 DailyCheckInResult.SkippedAlreadyDone
             } else {
-                val lottery = postStep(IqConstants.DAILY_TASK_URL, LOTTERY_PARAMS)
-                val signIn = postStep(IqConstants.SIGN_IN_URL, emptyMap())
+                val lottery = postStep(endpoints.dailyTask, LOTTERY_PARAMS)
+                val signIn = postStep(endpoints.signIn, emptyMap())
 
                 if (signIn is CheckInStepResult.Success) {
                     preferences.edit { putString(PREF_LAST_DATE, today) }

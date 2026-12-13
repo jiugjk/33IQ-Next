@@ -94,7 +94,7 @@ sealed interface LoginError {
 /**
  * Tracks whether the app currently holds a logged-in 33IQ session.
  *
- * Login state is verified by calling [IqConstants.GUEST_PROBE_URL] - a real captured app session
+ * Login state is verified by calling [IqApiEndpoints.guestProbe] - a real captured app session
  * confirmed this replies `{"status":"guest"}` for an unauthenticated request. The reply is parsed
  * and classified into the three [SessionStatus] cases; an HTTP 200 alone, or the mere presence of
  * cookies, is never treated as proof of a session.
@@ -109,6 +109,7 @@ class SessionManager(
     private val cookieJar: PersistentCookieJar,
     private val htmlClient: IqHtmlClient,
     private val clock: Clock = Clock.systemUTC(),
+    private val endpoints: IqApiEndpoints = IqApiEndpoints.DEFAULT,
 ) : SessionRecovery {
     private val _sessionFlow = MutableStateFlow(loadPersistedSession())
     val sessionFlow: StateFlow<IqSession> = _sessionFlow.asStateFlow()
@@ -164,7 +165,7 @@ class SessionManager(
             val rawResponse =
                 runCatching {
                     htmlClient.postFormForText(
-                        IqConstants.LOGIN_URL,
+                        endpoints.login,
                         // Field names confirmed from a real captured login request, including the
                         // "ememberme" (not "rememberme") field name as sent by the real app.
                         mapOf("email" to account, "password" to password, "ememberme" to "1"),
@@ -311,7 +312,7 @@ class SessionManager(
             runCatching {
                 // Recovery off: this request *is* the recovery, and the login wall it may get back
                 // is its answer rather than a reason to start another one.
-                htmlClient.get(IqConstants.SESSION_RENEWAL_URL, allowSessionRecovery = false)
+                htmlClient.get(endpoints.sessionRenewal, allowSessionRecovery = false)
             }.exceptionOrNull()
 
         if (failure is CancellationException) throw failure
@@ -437,7 +438,7 @@ class SessionManager(
 
     private suspend fun probeSessionStatus(): ProbeOutcome =
         runCatching {
-            val url = "${IqConstants.GUEST_PROBE_URL}?lang=zh-cn&p=3&time=${clock.millis()}"
+            val url = endpoints.probeUrl(clock.millis())
             // Recovery off: this request is what decides whether a recovery is needed at all.
             Classifier.classifyWithScore(htmlClient.getText(url, allowSessionRecovery = false))
         }.getOrElse { throwable ->

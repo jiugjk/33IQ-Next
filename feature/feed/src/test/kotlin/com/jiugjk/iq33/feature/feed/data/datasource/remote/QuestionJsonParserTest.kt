@@ -1,6 +1,7 @@
 package com.jiugjk.iq33.feature.feed.data.datasource.remote
 
 import com.jiugjk.iq33.feature.feed.domain.model.QuestionType
+import com.jiugjk.iq33.library.network.IqApiEndpoints
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.put
@@ -11,6 +12,36 @@ import org.junit.jupiter.api.Test
 
 class QuestionJsonParserTest {
     private val sut = QuestionJsonParser()
+
+    @Test
+    fun `exact vote and discussion counts win over abbreviated votes and total activity`() {
+        val raw =
+            """[{"q_id":"42","qc_q_id":42,"qc_id":"44","qc_context":"题","praise":"3k+",""" +
+                """"o_praise":"3751","o_taolun":"146","o_commentnum":"103409"}]"""
+        val detail = requireNotNull(sut.parseQuestionDetail(raw, 42))
+        detail.upvoteCount shouldBeEqualTo 3_751
+        detail.commentCount shouldBeEqualTo 146
+        sut.parseQuestionDetail(raw, 44).shouldBeNull()
+        sut.parseQuestionDetail("""[{"qc_q_id":"43","qc_context":"题"}]""", 42).shouldBeNull()
+    }
+
+    @Test
+    fun `fallback counters remain compatible and zero discussions do not fall back to activity`() {
+        val detail = requireNotNull(sut.parseQuestionDetail(payload("例", "题"), 1))
+        detail.upvoteCount shouldBeEqualTo 10
+        detail.commentCount shouldBeEqualTo 3
+        val raw = """[{"qc_context":"题","o_taolun":"0","o_commentnum":"25"}]"""
+        sut.parseQuestionDetail(raw, 1)?.commentCount shouldBeEqualTo 0
+    }
+
+    @Test
+    fun `relative fallback pictures lazy images and unsafe sources are handled consistently`() {
+        val parser = QuestionJsonParser(IqApiEndpoints("https://api.example.com:8443/v2"))
+        parser.parseQuestionDetail(payload("", "", "/upload/a.jpg"), 42)?.imageUrls shouldBeEqualTo
+            listOf("https://api.example.com:8443/upload/a.jpg")
+        val context = "<img src='loading.gif' data-original='//cdn.example.com/b.jpg'><img src='file:///internal'>"
+        parser.parseQuestionDetail(payload("", context), 42)?.imageUrls shouldBeEqualTo listOf("https://cdn.example.com/b.jpg")
+    }
 
     @Test
     fun `the full body is kept even when a short title exists`() {
@@ -72,6 +103,15 @@ class QuestionJsonParserTest {
 
         detail?.sourceUrl shouldBeEqualTo "https://www.33iq.com/question/12345.html"
         detail?.sourceUrl?.shouldContain("question")
+    }
+
+    @Test
+    fun `question links and relative images use the configured api base`() {
+        val parser = QuestionJsonParser(IqApiEndpoints("https://api.example.com/v2"))
+        val detail = parser.parseQuestionDetail(payload(title = "看图", context = "<img src='/upload/q.png'>"), id = 12)
+
+        detail?.sourceUrl shouldBeEqualTo "https://api.example.com/v2/question/12.html"
+        detail?.imageUrls shouldBeEqualTo listOf("https://api.example.com/upload/q.png")
     }
 
     @Test

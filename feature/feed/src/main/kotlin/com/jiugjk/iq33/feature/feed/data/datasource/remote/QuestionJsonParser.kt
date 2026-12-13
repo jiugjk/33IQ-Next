@@ -4,7 +4,7 @@ import com.jiugjk.iq33.feature.feed.domain.model.Choice
 import com.jiugjk.iq33.feature.feed.domain.model.QuestionContentBlock
 import com.jiugjk.iq33.feature.feed.domain.model.QuestionDetail
 import com.jiugjk.iq33.feature.feed.domain.model.QuestionType
-import com.jiugjk.iq33.library.network.IqConstants
+import com.jiugjk.iq33.library.network.IqApiEndpoints
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -20,13 +20,15 @@ import kotlinx.serialization.json.contentOrNull
  * of string-typed fields (including booleans as `"0"`/`"1"`). Fields not confirmed here (e.g. the
  * real answer/analysis text) are left absent rather than guessed.
  */
-internal class QuestionJsonParser {
+internal class QuestionJsonParser(
+    private val endpoints: IqApiEndpoints = IqApiEndpoints.DEFAULT,
+) {
     fun parseQuestionDetail(
         rawJson: String,
         id: Long,
     ): QuestionDetail? {
         val question = Json.parseToJsonElement(rawJson).asFirstObjectOrNull() ?: return null
-        if (!question.hasQuestionShape()) return null
+        if (!question.hasQuestionShape(id)) return null
 
         val tags = parseTags(question)
         val choices = parseChoices(question)
@@ -34,7 +36,7 @@ internal class QuestionJsonParser {
         val validCandidates = parseWordBankCandidates(question)
 
         val bodyHtml = question.stringOrNull("qc_context").orEmpty()
-        val parsedBody = parseHtmlContent(bodyHtml, IqConstants.BASE_URL)
+        val parsedBody = parseHtmlContent(bodyHtml, endpoints.originUrl)
         val imageUrls = questionImageUrls(question, parsedBody)
         val bodyBlocks = buildBodyBlocks(parsedBody, imageUrls)
 
@@ -52,11 +54,13 @@ internal class QuestionJsonParser {
             breadcrumb = emptyList(), // No breadcrumb field has been confirmed on the JSON payload.
             author = question.stringOrNull("username"),
             publishedDate = question.stringOrNull("ctime")?.substringBefore(" "),
-            upvoteCount = question.intOrZero("praise"),
+            // The display field can be "3k+" while o_praise still contains the exact count.
+            upvoteCount = (question.intOrNull("o_praise") ?: question.intOrZero("praise")).coerceAtLeast(0),
             isUpvoted = question.stringOrNull("isPraise") == "1",
-            commentCount = question.intOrZero("o_commentnum"),
+            // The site's commentCount matches o_taolun. o_commentnum includes other activity.
+            commentCount = (question.intOrNull("o_taolun") ?: question.intOrZero("o_commentnum")).coerceAtLeast(0),
             collectCount = question.intOrZero("o_collectnum"),
-            rightRatio = question.stringOrNull("right_ratio")?.toIntOrNull(),
+            rightRatio = question.intOrNull("right_ratio")?.takeIf { it in 0..MAX_PERCENT },
             questionType = questionType,
             choices = choices,
             answerCandidates = if (questionType == QuestionType.WORD_BANK) validCandidates else emptyList(),
@@ -64,7 +68,7 @@ internal class QuestionJsonParser {
             analysis = null, // 33IQ hides analysis from guests, and no field carrying it has been confirmed.
             // The public page, not the `?p=3` API URL that was fetched: that switch makes the same
             // address serve raw JSON, which is not what a share link should open.
-            sourceUrl = IqConstants.questionPageUrl(id),
+            sourceUrl = endpoints.questionPageUrl(id),
         )
     }
 
@@ -135,7 +139,7 @@ internal class QuestionJsonParser {
     ): List<String> {
         if (parsedBody.galleryUrls.isNotEmpty()) return parsedBody.galleryUrls
 
-        return listOfNotNull(question.stringOrNull("pic")?.takeIf { it.isNotBlank() }?.let(::fullSizeImageUrl))
+        return listOfNotNull(question.stringOrNull("pic")?.let { resolveImageUrl(it, endpoints.originUrl) })
     }
 
     private fun fallbackBlocks(
@@ -154,12 +158,17 @@ internal class QuestionJsonParser {
         return blocks
     }
 
-    private fun JsonObject.hasQuestionShape(): Boolean =
-        containsKey("qc_context") || containsKey("qc_id") || containsKey("qc_title") || containsKey("pic")
+    private fun JsonObject.hasQuestionShape(id: Long): Boolean {
+        // qc_id identifies a content record and can legitimately differ from the question ID.
+        val matches = listOf("q_id", "qc_q_id").all { field -> !containsKey(field) || stringOrNull(field)?.toLongOrNull() == id }
+        val hasContent = listOf("qc_context", "qc_title", "pic").any { !stringOrNull(it).isNullOrBlank() }
+        return id > 0 && matches && hasContent
+    }
 
     private fun JsonElement.asFirstObjectOrNull(): JsonObject? = (this as? JsonArray)?.firstOrNull() as? JsonObject
 
     private companion object {
+        const val MAX_PERCENT = 100
         val CHOICE_LETTERS = listOf("a", "b", "c", "d", "e", "f", "g", "h")
     }
 }

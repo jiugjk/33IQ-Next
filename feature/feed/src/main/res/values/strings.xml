@@ -5,6 +5,10 @@
     <string name="feed_search_hint">输入关键词搜索题目</string>
     <string name="feed_search_empty">没有找到相关题目</string>
     <string name="feed_search_empty_description">试试换个关键词</string>
+    <string name="feed_search_login_title">登录后才能搜索题目</string>
+    <string name="feed_search_login_description">登录 33IQ 后会自动继续搜索。</string>
+    <string name="feed_search_login_action">去登录</string>
+    <string name="feed_search_login_more">登录后继续加载</string>
     <string name="feed_navigate_back">返回</string>
     <string name="feed_bookmark_content_description">收藏</string>
     <string name="feed_share_content_description">分享</string>
@@ -83,7 +87,7 @@
     <string name="feed_word_bank_clear">清空</string>
     <string name="feed_word_bank_unavailable">候选字或答案长度未完整返回，暂不能作答，请重试。</string>
 
-    <string name="feed_category_all">全部</string>
+    <string name="feed_category_all">最新</string>
     <string name="feed_category_featured">精选题目</string>
     <string name="feed_category_horror">恐怖推理</string>
     <string name="feed_category_detective">侦探推理</string>

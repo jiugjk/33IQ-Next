@@ -9,8 +9,11 @@ package com.jiugjk.iq33.feature.feed.domain.model
  * request uses the site's own path.
  */
 sealed interface CategorySource {
-    /** The site's default question list at `/question/` (精选题目, and "全部" until a distinct sort is confirmed). */
+    /** The site's curated selection. */
     data object QuestionList : CategorySource
+
+    /** The 最新 link in the public feed lists all categories in publication order. */
+    data object Latest : CategorySource
 
     /** A `/tag/<path>.html` list. [path] is the site's own tag slug, which may include a parent prefix. */
     data class Tag(
@@ -25,7 +28,7 @@ data class Category(
     val source: CategorySource,
 ) {
     companion object {
-        val ALL = Category(id = "all", displayName = "全部", source = CategorySource.QuestionList)
+        val ALL = Category(id = "all", displayName = "最新", source = CategorySource.Latest)
 
         val FEATURED = Category(id = "featured", displayName = "精选题目", source = CategorySource.QuestionList)
 
@@ -52,6 +55,6 @@ data class Category(
 /** Tag text that every card in this category already carries, so the chip row can hide it. */
 fun Category.redundantCardTag(): String? =
     when (val source = source) {
-        CategorySource.QuestionList -> null
+        CategorySource.QuestionList, CategorySource.Latest -> null
         is CategorySource.Tag -> source.path.substringAfterLast('-')
     }

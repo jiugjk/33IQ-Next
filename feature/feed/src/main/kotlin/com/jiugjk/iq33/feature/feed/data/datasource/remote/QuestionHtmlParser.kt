@@ -8,55 +8,99 @@ import java.io.IOException
 /** 33IQ returned HTML that is neither a question list nor a confirmed empty list. */
 internal class UnexpectedPageException : IOException("33IQ served a page that is not a question list")
 
-/**
- * Parses the server-rendered HTML question list/search/tag pages of https://www.33iq.com.
- *
- * Question *detail* pages are no longer scraped from HTML here - see [QuestionJsonParser] for the
- * real app-facing JSON endpoint discovered from a captured app session.
- */
+/** Maps the current mobile feed, desktop cards and legacy results in document order. */
 internal class QuestionHtmlParser {
     fun parseQuestionSummaries(document: Document): List<QuestionSummary> {
-        val nodes = document.select("div.linktopic[itemtype*=Question]")
-        val questions = nodes.mapNotNull { element -> parseSummary(element) }.distinctBy { it.id }
+        val nodes = document.select("a.wapui-feed-item, div.question[id^=question_], div.linktopic[itemtype*=Question]")
+        val questions =
+            nodes
+                .mapNotNull { card ->
+                    when {
+                        card.hasClass("wapui-feed-item") -> parseMobile(card)
+                        card.hasClass("question") -> parseDesktop(card)
+                        else -> parseLegacy(card)
+                    }
+                }.distinctBy { it.id }
 
-        if (questions.isEmpty() && !looksLikeQuestionList(document)) {
-            throw UnexpectedPageException()
-        }
-
+        // A layout change used to look like a legitimate empty feed because its pager survived.
+        if (questions.isEmpty() && (nodes.isNotEmpty() || !looksLikeEmptyList(document))) throw UnexpectedPageException()
         return questions
     }
 
-    private fun looksLikeQuestionList(document: Document): Boolean {
-        if (document.selectFirst("div.linktopic") != null) return true
-        if (document.selectFirst(".pagination") != null) return true
-
+    private fun looksLikeEmptyList(document: Document): Boolean {
         val title = document.title()
-
-        return title.contains("题目") || title.contains("搜索")
+        if (title.contains("安全验证") || title.contains("用户登录")) return false
+        if (document.select("a[href]").any { questionIdFromHref(it.attr("href")) != null }) return false
+        val container = document.selectFirst(".wapui-feed, #questions")
+        return if (container != null) container.childrenSize() == 0 else title.contains("题目") || title.contains("搜索")
     }
 
-    private fun parseSummary(element: Element): QuestionSummary? {
+    private fun parseMobile(card: Element): QuestionSummary? {
+        val id = questionIdFromHref(card.attr("href")) ?: return null
+        val title = card.selectFirst(".wapui-feed-title, [itemprop=name]") ?: return null
+        val meta = card.selectFirst(".wapui-feed-meta")
+        val stats = meta?.text().orEmpty()
+        val tags =
+            card
+                .select(".wapui-feed-tag")
+                .flatMap { it.text().split('·') }
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .distinct()
+        return summary(id, title.preview(id), tags, stats)
+    }
+
+    private fun parseDesktop(card: Element): QuestionSummary? {
+        val id =
+            card
+                .id()
+                .removePrefix("question_")
+                .toLongOrNull()
+                ?.takeIf { it > 0 } ?: return null
+        val body = card.selectFirst(".timu_text, [itemprop=text]") ?: return null
+        val tags = card.select(".question_route a, .tag-color a").eachText().distinct()
+        return QuestionSummary(
+            id = id,
+            title = body.preview(id),
+            tags = tags,
+            upvoteCount = card.metaCount("upvoteCount"),
+            commentCount = card.metaCount("commentCount"),
+        )
+    }
+
+    private fun Element.preview(id: Long): String {
+        val text = text().ifBlank { selectFirst("img[alt]")?.attr("alt").orEmpty() }.ifBlank { "#$id" }
+        if (text.length <= MAX_PREVIEW_LENGTH) return text
+        val limit = if (text[MAX_PREVIEW_LENGTH - 1].isHighSurrogate()) MAX_PREVIEW_LENGTH - 1 else MAX_PREVIEW_LENGTH
+        return text.take(limit).trimEnd() + "…"
+    }
+
+    private fun Element.metaCount(name: String): Int =
+        selectFirst("meta[itemprop=$name]")?.attr("content")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+
+    private fun parseLegacy(element: Element): QuestionSummary? {
         val link = element.selectFirst(".title a") ?: return null
         val id = questionIdFromHref(link.attr("href")) ?: return null
-        val title = link.text()
+        val tags = element.select(".info .pull-right a").eachText().distinct()
+        return summary(id, link.preview(id), tags, element.selectFirst(".info")?.text().orEmpty())
+    }
 
-        val statsText =
-            element
-                .select(".info span")
-                .firstOrNull()
-                ?.text()
-                .orEmpty()
-        val upvoteCount = extractCount(statsText, UPVOTE_COUNT)
-        val commentCount = extractCount(statsText, COMMENT_COUNT)
-
-        val tags = element.select(".info .pull-right a").map { it.text() }
-
+    private fun summary(
+        id: Long,
+        title: String,
+        tags: List<String>,
+        stats: String,
+    ): QuestionSummary {
+        val upvotes = UPVOTE_COUNT.find(stats)
+        val comments = COMMENT_COUNT.find(stats)
         return QuestionSummary(
             id = id,
             title = title,
             tags = tags,
-            upvoteCount = upvoteCount,
-            commentCount = commentCount,
+            upvoteCount = upvotes.toCount(),
+            commentCount = comments.toCount(),
+            upvotesApproximate = upvotes?.value?.contains('+') == true,
+            commentsApproximate = comments?.value?.contains('+') == true,
         )
     }
 
@@ -66,20 +110,25 @@ internal class QuestionHtmlParser {
             ?.groupValues
             ?.get(1)
             ?.toLongOrNull()
+            ?.takeIf { it > 0 }
 
-    private fun extractCount(
-        text: String,
-        pattern: Regex,
-    ): Int =
-        pattern
-            .find(text)
-            ?.groupValues
-            ?.get(1)
-            ?.toIntOrNull() ?: 0
+    private fun MatchResult?.toCount(): Int {
+        val number = this?.groupValues?.get(1)?.toLongOrNull() ?: return 0
+        val unit =
+            when (groupValues[2].lowercase()) {
+                "k" -> 1_000
+                "w", "万" -> TEN_THOUSAND
+                else -> 1
+            }
+        return (number.coerceAtMost(Int.MAX_VALUE.toLong()) * unit).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
 
     private companion object {
-        val QUESTION_ID_IN_HREF = Regex("""/question/(\d+)\.html""")
-        val UPVOTE_COUNT = Regex("""(\d+)\s*点赞""")
-        val COMMENT_COUNT = Regex("""(\d+)\s*评论""")
+        const val TEN_THOUSAND = 10_000
+        const val MAX_PREVIEW_LENGTH = 180
+        val QUESTION_ID_IN_HREF = Regex("""^[^?#]*/question/(\d+)\.html(?:[?#].*)?$""")
+        private const val COUNT = """(\d+)([kKwW万]?)\+?\s*"""
+        val UPVOTE_COUNT = Regex(COUNT + "点赞")
+        val COMMENT_COUNT = Regex(COUNT + "评论")
     }
 }

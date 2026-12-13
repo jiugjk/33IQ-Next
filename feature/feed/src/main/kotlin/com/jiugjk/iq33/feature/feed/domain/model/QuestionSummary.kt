@@ -6,4 +6,7 @@ data class QuestionSummary(
     val tags: List<String>,
     val upvoteCount: Int,
     val commentCount: Int,
+    /** Mobile cards report a lower bound such as 3k+ for popular questions. */
+    val upvotesApproximate: Boolean = false,
+    val commentsApproximate: Boolean = false,
 )

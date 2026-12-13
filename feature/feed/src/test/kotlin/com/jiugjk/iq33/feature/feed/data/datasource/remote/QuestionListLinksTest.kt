@@ -45,6 +45,13 @@ class QuestionListLinksTest {
     }
 
     @Test
+    fun `safe list cursors follow a configured host and path prefix`() {
+        QuestionListLinks.isSafeListUrl("https://api.example.com/v2/question/?page=2", "https://api.example.com/v2") shouldBeEqualTo true
+        QuestionListLinks.isSafeListUrl("https://api.example.com/question/?page=2", "https://api.example.com/v2") shouldBeEqualTo false
+        QuestionListLinks.isSafeListUrl("https://evil.example/v2/question/?page=2", "https://api.example.com/v2") shouldBeEqualTo false
+    }
+
+    @Test
     fun `tag pagination stays on its advertised path`() {
         val document = Jsoup.parse("<link rel='next' href='?offset=20'>", "https://www.33iq.com/tag/logic/")
         QuestionListLinks.nextPage(document) shouldBeEqualTo "https://www.33iq.com/tag/logic/?offset=20"

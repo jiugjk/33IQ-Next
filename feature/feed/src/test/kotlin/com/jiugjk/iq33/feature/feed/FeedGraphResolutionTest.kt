@@ -7,6 +7,8 @@ import com.jiugjk.iq33.feature.feed.data.repository.FakeSharedPreferences
 import com.jiugjk.iq33.feature.feed.domain.repository.AnswerRecordRepository
 import com.jiugjk.iq33.feature.feed.presentation.screen.feedlist.FeedListViewModel
 import com.jiugjk.iq33.feature.feed.presentation.screen.history.HistoryViewModel
+import com.jiugjk.iq33.feature.feed.presentation.screen.search.SearchViewModel
+import com.jiugjk.iq33.library.network.IqApiEndpoints
 import com.jiugjk.iq33.library.network.IqHtmlClient
 import com.jiugjk.iq33.library.network.IqSession
 import com.jiugjk.iq33.library.network.SessionManager
@@ -46,6 +48,7 @@ class FeedGraphResolutionTest {
     /** Everything a device would provide; the rest of the graph is the shipped definitions. */
     private val deviceLeaves =
         module {
+            single { IqApiEndpoints.DEFAULT }
             single<SharedPreferences> { FakeSharedPreferences() }
             single<AnswerRecordDao> { FakeAnswerRecordDao() }
             single {
@@ -77,6 +80,7 @@ class FeedGraphResolutionTest {
 
         koin.get<FeedListViewModel>() shouldBeInstanceOf FeedListViewModel::class
         koin.get<HistoryViewModel>() shouldBeInstanceOf HistoryViewModel::class
+        koin.get<SearchViewModel>() shouldBeInstanceOf SearchViewModel::class
     }
 
     @Test

@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jiugjk.iq33.feature.base.common.res.Dimen
 import com.jiugjk.iq33.feature.base.presentation.compose.composable.EmptyState
@@ -51,9 +54,16 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
     onNavigateToQuestionDetail: (Long) -> Unit = {},
+    onNavigateToLogin: () -> Unit = {},
+    consumeLoginSuccess: () -> Boolean = { false },
 ) {
     val viewModel: SearchViewModel = koinViewModel()
     val uiState by viewModel.uiStateFlow.collectAsStateWithLifecycle()
+    val currentConsumeLoginSuccess by rememberUpdatedState(consumeLoginSuccess)
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (currentConsumeLoginSuccess()) viewModel.onLoginSuccess()
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -76,7 +86,11 @@ fun SearchScreen(
             when (val results = uiState.results) {
                 SearchResults.Idle -> SearchHint()
                 SearchResults.Loading -> LoadingIndicator()
-                SearchResults.Error -> SearchError(onRetry = viewModel::onRetry)
+                is SearchResults.Error ->
+                    when (results.reason) {
+                        SearchError.LOGIN_REQUIRED -> SearchLoginRequired(onNavigateToLogin)
+                        SearchError.REQUEST_FAILED -> SearchRequestError(onRetry = viewModel::onRetry)
+                    }
                 SearchResults.Empty -> SearchEmpty()
                 is SearchResults.Content ->
                     SearchResultList(
@@ -84,9 +98,14 @@ fun SearchScreen(
                         paging =
                             SearchPaging(
                                 isLoadingMore = uiState.isLoadingMore,
-                                failed = uiState.loadMoreFailed,
+                                error = uiState.loadMoreError,
                                 onEndReached = viewModel::onEndReached,
-                                onRetry = viewModel::onLoadMoreRetry,
+                                onRetry =
+                                    if (uiState.loadMoreError == SearchError.LOGIN_REQUIRED) {
+                                        onNavigateToLogin
+                                    } else {
+                                        viewModel::onLoadMoreRetry
+                                    },
                             ),
                         onQuestionClick = onNavigateToQuestionDetail,
                     )
@@ -115,7 +134,18 @@ private fun SearchEmpty(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SearchError(
+private fun SearchLoginRequired(onLogin: () -> Unit) {
+    EmptyState(
+        icon = Icons.Outlined.Lock,
+        title = stringResource(R.string.feed_search_login_title),
+        description = stringResource(R.string.feed_search_login_description),
+        actionLabel = stringResource(R.string.feed_search_login_action),
+        action = onLogin,
+    )
+}
+
+@Composable
+private fun SearchRequestError(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -137,7 +167,7 @@ private fun SearchError(
 @Immutable
 private data class SearchPaging(
     val isLoadingMore: Boolean,
-    val failed: Boolean,
+    val error: SearchError?,
     val onEndReached: () -> Unit,
     val onRetry: () -> Unit,
 )
@@ -175,17 +205,24 @@ private fun SearchResultList(
             }
         }
 
-        if (paging.failed) {
-            item {
-                TextButton(onClick = paging.onRetry, modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = stringResource(R.string.feed_load_more_failed),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
+        if (paging.error != null) {
+            item { SearchPageRetry(paging.error, paging.onRetry) }
         }
+    }
+}
+
+@Composable
+private fun SearchPageRetry(
+    error: SearchError,
+    onRetry: () -> Unit,
+) {
+    val loginRequired = error == SearchError.LOGIN_REQUIRED
+    TextButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(if (loginRequired) R.string.feed_search_login_more else R.string.feed_load_more_failed),
+            color = if (loginRequired) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 

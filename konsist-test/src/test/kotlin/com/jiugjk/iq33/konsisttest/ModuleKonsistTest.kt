@@ -15,12 +15,14 @@ class ModuleKonsistTest {
                 val modulePackageName =
                     it.moduleName
                         .lowercase()
+                        .replace("\\", ".")
                         .replace("/", ".")
                         .replace("-", "")
 
                 val fullyQualifiedPackageName = "com.jiugjk.iq33.$modulePackageName"
 
-                it.packagee?.name?.startsWith(fullyQualifiedPackageName)
+                val actual = it.packagee?.name
+                actual == fullyQualifiedPackageName || actual?.startsWith("$fullyQualifiedPackageName.") == true
             }
     }
 }

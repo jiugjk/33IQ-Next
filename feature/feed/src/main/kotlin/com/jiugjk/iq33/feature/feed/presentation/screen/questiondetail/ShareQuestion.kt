@@ -8,9 +8,8 @@ import com.jiugjk.iq33.library.network.ShareConfig
 /**
  * Hands [detail] to the system share sheet as a label plus its 33IQ link.
  *
- * The link is built from the question's id through [ShareConfig], not taken from
- * [QuestionDetail.sourceUrl]: every link this app shares has to carry the same tracking parameters,
- * and building them in one place is what keeps that true as share entry points are added.
+ * Tracking parameters are added in [ShareConfig] to the public page URL produced by the active API
+ * configuration, so a custom service origin is preserved in shared links.
  */
 internal fun shareQuestion(
     context: Context,
@@ -19,7 +18,7 @@ internal fun shareQuestion(
     val sendIntent =
         Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "${detail.shortLabel}\n${ShareConfig.questionShareUrl(detail.id)}")
+            putExtra(Intent.EXTRA_TEXT, "${detail.shortLabel}\n${ShareConfig.questionShareUrl(detail.sourceUrl)}")
         }
     context.startActivity(Intent.createChooser(sendIntent, null))
 }

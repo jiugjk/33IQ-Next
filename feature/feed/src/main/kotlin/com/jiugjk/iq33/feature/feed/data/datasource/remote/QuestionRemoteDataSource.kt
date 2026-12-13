@@ -5,12 +5,11 @@ import com.jiugjk.iq33.feature.feed.domain.model.CategorySource
 import com.jiugjk.iq33.feature.feed.domain.model.QuestionDetail
 import com.jiugjk.iq33.feature.feed.domain.model.QuestionSummary
 import com.jiugjk.iq33.feature.feed.domain.model.QuestionPage
-import com.jiugjk.iq33.library.network.IqConstants
+import com.jiugjk.iq33.library.network.IqApiEndpoints
 import com.jiugjk.iq33.library.network.IqHtmlClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.net.URLEncoder
 
 /**
  * Fetches question lists, search results and question details.
@@ -25,20 +24,25 @@ internal class QuestionRemoteDataSource(
     private val htmlParser: QuestionHtmlParser,
     private val jsonParser: QuestionJsonParser,
     private val parsingDispatcher: CoroutineDispatcher,
+    private val endpoints: IqApiEndpoints = IqApiEndpoints.DEFAULT,
 ) {
     suspend fun fetchQuestionList(
         category: Category,
         nextPageUrl: String?,
     ): QuestionPage {
-        require(nextPageUrl == null || QuestionListLinks.isSafeListUrl(nextPageUrl)) { "Invalid question list cursor" }
+        require(nextPageUrl == null || QuestionListLinks.isSafeListUrl(nextPageUrl, endpoints.baseUrl)) { "Invalid question list cursor" }
         val url = nextPageUrl ?: buildListUrl(category)
-        val document = htmlClient.get(QuestionListLinks.withAppParam(url))
+        val document = htmlClient.get(QuestionListLinks.withAppParam(url, endpoints.questionListAppParam))
 
         return withContext(parsingDispatcher) {
             val questions = htmlParser.parseQuestionSummaries(document)
-            val advertisedNext = QuestionListLinks.nextPage(document)
-            val next = advertisedNext ?: questions.takeIf { it.isNotEmpty() }?.let { QuestionListLinks.legacyNextPage(document) }
-            QuestionPage(questions, next, isNextPageInferred = advertisedNext == null && next != null)
+            if (questions.isEmpty()) {
+                QuestionPage(questions, null)
+            } else {
+                val advertisedNext = QuestionListLinks.nextPage(document, endpoints.baseUrl)
+                val next = advertisedNext ?: QuestionListLinks.legacyNextPage(document, endpoints.baseUrl)
+                QuestionPage(questions, next, isNextPageInferred = advertisedNext == null && next != null)
+            }
         }
     }
 
@@ -46,9 +50,7 @@ internal class QuestionRemoteDataSource(
         keyword: String,
         page: Int,
     ): List<QuestionSummary> {
-        val encodedKeyword = URLEncoder.encode(keyword, IqConstants.PAGE_CHARSET)
-        val pageParam = if (page > 1) "&page=$page" else ""
-        val document = htmlClient.get("${IqConstants.SEARCH_URL}?k=$encodedKeyword&type=question&p=1$pageParam")
+        val document = htmlClient.get(endpoints.searchUrl(keyword, page))
 
         return withContext(parsingDispatcher) { htmlParser.parseQuestionSummaries(document) }
     }
@@ -60,8 +62,7 @@ internal class QuestionRemoteDataSource(
     suspend fun fetchQuestionDetail(id: Long): QuestionDetail {
         // The `?p=3` switch is what makes this address serve JSON; it belongs to the fetch only.
         // The model carries the public page URL instead - see QuestionJsonParser.
-        val apiUrl = "${IqConstants.QUESTION_DETAIL_URL}/$id.html?p=${IqConstants.QUESTION_DETAIL_APP_P_PARAM}"
-        val rawJson = htmlClient.getText(apiUrl)
+        val rawJson = htmlClient.getText(endpoints.detailUrl(id))
 
         return withContext(parsingDispatcher) {
             jsonParser.parseQuestionDetail(rawJson, id)
@@ -69,18 +70,10 @@ internal class QuestionRemoteDataSource(
         }
     }
 
-    private fun buildListUrl(category: Category): String {
-        val base =
-            when (val source = category.source) {
-                CategorySource.QuestionList -> {
-                    IqConstants.QUESTION_LIST_URL
-                }
-                is CategorySource.Tag -> {
-                    val encodedTag = URLEncoder.encode(source.path, IqConstants.PAGE_CHARSET)
-                    "${IqConstants.BASE_URL}/tag/$encodedTag.html"
-                }
-            }
-
-        return base
-    }
+    private fun buildListUrl(category: Category): String =
+        when (val source = category.source) {
+            CategorySource.QuestionList -> endpoints.questionList
+            CategorySource.Latest -> endpoints.latestQuestions
+            is CategorySource.Tag -> endpoints.tagUrl(source.path)
+        }
 }

@@ -3,7 +3,7 @@ package com.jiugjk.iq33.feature.feed.data.datasource.remote
 import com.jiugjk.iq33.feature.feed.domain.model.HintQuote
 import com.jiugjk.iq33.feature.feed.domain.model.HintReveal
 import com.jiugjk.iq33.feature.feed.domain.model.SubmitAnswerResult
-import com.jiugjk.iq33.library.network.IqConstants
+import com.jiugjk.iq33.library.network.IqApiEndpoints
 import com.jiugjk.iq33.library.network.IqHtmlClient
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -14,7 +14,7 @@ import kotlin.coroutines.cancellation.CancellationException
 /**
  * Wires 33IQ's real answer-submission / paid-hint endpoints - confirmed from a HAR capture of a real
  * logged-in Android app session actually submitting answers and buying hints.
- * See [IqConstants] for the endpoint URLs and what's confirmed about each.
+ * See [IqApiEndpoints] for the centralized route configuration.
  *
  * Every endpoint validates the fields it needs before building a result: these endpoints report
  * business failures as an HTTP 200 JSON body, so an unvalidated response would silently become an
@@ -23,6 +23,7 @@ import kotlin.coroutines.cancellation.CancellationException
 internal class AnswerRemoteDataSource(
     private val htmlClient: IqHtmlClient,
     private val parsingDispatcher: CoroutineDispatcher,
+    private val endpoints: IqApiEndpoints = IqApiEndpoints.DEFAULT,
 ) {
     suspend fun submitAnswer(
         questionId: Long,
@@ -31,7 +32,7 @@ internal class AnswerRemoteDataSource(
         val json =
             postForJson(
                 SUBMIT_ANSWER,
-                IqConstants.SUBMIT_ANSWER_URL,
+                endpoints.submitAnswer,
                 mapOf(
                     "type" to "comment",
                     "sina_post" to "0",
@@ -63,7 +64,7 @@ internal class AnswerRemoteDataSource(
     /** Price quote for a hint, with 33IQ's own per-membership-tier pricing - call before [revealHint]. */
     suspend fun quoteHint(questionId: Long): HintQuote {
         val json =
-            postForJson(SHOW_TIPS_BUY, IqConstants.SHOW_TIPS_BUY_URL, questionIdParams(questionId))
+            postForJson(SHOW_TIPS_BUY, endpoints.showTipsBuy, questionIdParams(questionId))
                 .requireSuccess(SHOW_TIPS_BUY)
 
         val payType = json.stringOrNull("paytype")
@@ -96,7 +97,7 @@ internal class AnswerRemoteDataSource(
         val json =
             postForJson(
                 PRAISE,
-                IqConstants.PRAISE_URL,
+                endpoints.praise,
                 mapOf("q_id" to questionId.toString(), "type" to "question"),
             ).requireSuccess(PRAISE)
 
@@ -108,13 +109,13 @@ internal class AnswerRemoteDataSource(
     private fun questionIdParams(questionId: Long) = mapOf("q_id" to questionId.toString())
 
     /**
-     * [IqConstants.SHOW_TIPS_URL] is the call that spends 学识. Any failure after the request is
+     * [IqApiEndpoints.showTips] is the call that spends 学识. Any failure after the request is
      * attempted is treated as an unknown paid outcome so the UI cannot present it as a safe retry.
      */
     private suspend fun postPaidHint(questionId: Long): JsonObject {
         val result =
             runCatching {
-                postForJson(SHOW_TIPS, IqConstants.SHOW_TIPS_URL, questionIdParams(questionId))
+                postForJson(SHOW_TIPS, endpoints.showTips, questionIdParams(questionId))
             }
         val error = result.exceptionOrNull() ?: return result.getOrThrow()
 
@@ -127,13 +128,13 @@ internal class AnswerRemoteDataSource(
         }
     }
 
-    /** Every one of this class's endpoints requires [IqConstants.ACTION_QUERY_SUFFIX] - see its doc. */
+    /** Every one of this class's endpoints requires the action query suffix from [IqApiEndpoints]. */
     private suspend fun postForJson(
         endpoint: String,
         url: String,
         params: Map<String, String>,
     ): JsonObject {
-        val rawJson = htmlClient.postFormForText(url + IqConstants.ACTION_QUERY_SUFFIX, params)
+        val rawJson = htmlClient.postFormForText(url + endpoints.actionQuerySuffix, params)
 
         // JSON parsing is CPU work on a possibly large body - it must not land on the caller's
         // (main) thread just because the HTTP call already returned.
